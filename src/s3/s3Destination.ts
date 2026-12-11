@@ -17,6 +17,8 @@ import {
   resolveS3Target,
   allTargets,
   isOwnS3Url,
+  parseKnownUrlBases,
+  matchesKnownUrlBase,
 } from "./s3Target";
 import {
   getSecret,
@@ -65,7 +67,9 @@ export function s3TargetForNote(settings: ISettings, notePath: string): S3Target
 }
 
 export function isS3Link(settings: ISettings, link: string): boolean {
-  if (!settings.s3Enabled || !settings.s3Endpoint.trim()) return false;
+  if (!settings.s3Enabled) return false;
+  if (matchesKnownUrlBase(link, parseKnownUrlBases(settings.s3KnownUrlBases))) return true;
+  if (!settings.s3Endpoint.trim()) return false;
   return isOwnS3Url(
     link,
     s3Endpoint(settings),

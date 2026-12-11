@@ -243,6 +243,24 @@ export function displayS3Settings(el: HTMLElement, plugin: LocalImagesPlugin): v
       t.inputEl.cols = 40;
     });
   const rulesInfo = rulesSetting.descEl.createDiv();
+
+  new Setting(el)
+    .setName(translate("Already stored URLs"))
+    .setDesc(
+      translate(
+        "One URL prefix per line (e.g. another bucket's public URL). Links starting with one of these are treated as already stored and are never downloaded or uploaded again."
+      )
+    )
+    .addTextArea((t) => {
+      t.setPlaceholder("https://img.example.com/")
+        .setValue(s.s3KnownUrlBases)
+        .onChange(async (v) => {
+          s.s3KnownUrlBases = v;
+          await plugin.saveSettings();
+        });
+      t.inputEl.rows = 3;
+      t.inputEl.cols = 40;
+    });
   rulesInfo.setText(
     translate("{p} rule(s)", [String(parseS3Rules(s.s3FolderRules).length)])
   );

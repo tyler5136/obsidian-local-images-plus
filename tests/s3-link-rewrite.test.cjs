@@ -182,6 +182,18 @@ describe("S3 destination link rewrite", () => {
     assert.strictEqual(requests.length, 0);
   });
 
+  test("links under an 'already stored' url prefix are left alone", async () => {
+    const text = `![x](https://other-bucket.example.net/${PNG_SHA}.png)\n`;
+    const [out, failed] = await run(
+      text,
+      settings({ s3KnownUrlBases: "https://other-bucket.example.net/" })
+    );
+    assert.strictEqual(out, text);
+    assert.strictEqual(failed, false);
+    assert.strictEqual(requests.length, 0);
+    assert.strictEqual(created.length, 0);
+  });
+
   test("S3 disabled: unchanged upstream behaviour (saved into the vault)", async () => {
     const [out] = await run(NOTE, settings({ s3Enabled: false }));
     assert.strictEqual(created.length, 1);

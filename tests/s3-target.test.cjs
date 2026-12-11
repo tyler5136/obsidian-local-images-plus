@@ -122,6 +122,16 @@ describe("keys, content types, urls", () => {
     assert.ok(!T.isOwnS3Url("https://other.example.com/abc.png", ep, targets));
   });
 
+  test("already-stored url prefixes are recognised", () => {
+    const bases = T.parseKnownUrlBases("https://img2.example.com/\n\n  not-a-url \nhttp://10.0.0.6:3902\r\n");
+    assert.deepStrictEqual(bases, ["https://img2.example.com", "http://10.0.0.6:3902"]);
+    assert.ok(T.matchesKnownUrlBase("https://img2.example.com/abc.png", bases));
+    assert.ok(T.matchesKnownUrlBase("http://10.0.0.6:3902/x/y.gif", bases));
+    assert.ok(!T.matchesKnownUrlBase("https://img2.example.com.evil.net/abc.png", bases));
+    assert.ok(!T.matchesKnownUrlBase("https://other.example.com/abc.png", bases));
+    assert.deepStrictEqual(T.parseKnownUrlBases(""), []);
+  });
+
   test("plain http detection", () => {
     assert.ok(T.isPlainHttp("http://x:3900"));
     assert.ok(!T.isPlainHttp("https://x"));

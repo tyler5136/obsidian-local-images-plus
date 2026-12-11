@@ -157,6 +157,7 @@ export interface ISettings {
   s3KeyNaming: "sha256" | "template";
   s3OnFailure: "local" | "keep";
   s3FolderRules: string;
+  s3KnownUrlBases: string;
 }
 
 export const DEFAULT_SETTINGS: ISettings = {
@@ -205,5 +206,6 @@ export const DEFAULT_SETTINGS: ISettings = {
   s3PublicUrlBase: "",
   s3KeyNaming: "sha256",
   s3OnFailure: "local",
-  s3FolderRules: ""
+  s3FolderRules: "",
+  s3KnownUrlBases: ""
 };

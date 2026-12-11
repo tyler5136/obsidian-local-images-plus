@@ -195,6 +195,19 @@ export function publicObjectUrl(
   return base.replace(/\/+$/, "") + "/" + encodeS3Path(key);
 }
 
+//extra url prefixes (one per line) whose links are already stored remotely
+export function parseKnownUrlBases(text: string): string[] {
+  return String(text ?? "")
+    .split(/\r?\n/)
+    .map((l) => l.trim().replace(/\/+$/, ""))
+    .filter((l) => /^https?:\/\/[^/]+/i.test(l));
+}
+
+export function matchesKnownUrlBase(link: string, bases: string[]): boolean {
+  const l = String(link ?? "");
+  return bases.some((b) => l.startsWith(b + "/"));
+}
+
 //links that already point at the bucket must never be downloaded again
 export function isOwnS3Url(
   link: string,
