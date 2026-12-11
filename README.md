@@ -28,6 +28,7 @@ Obsidian Local Images Plus is a plugin for [Obsidian](https://obsidian.md/)
 - Converting PNG images to JPEG images with various quality
 - Attachments de-duplication by using MD5 hashing algorithm
 - Removing orphaned attachments from vault
+- Optional: uploading downloaded media to an S3-compatible bucket instead of the vault (see below)
 
 
 
@@ -123,6 +124,48 @@ All attachment names are generated according to MD5, therefore they are pretty u
 This means you can place an attachment file anywhere within your vault, replace the absolute path in a tag with the file name and Obsidian will still show it in your note.
  
 
+
+### Optional: S3 storage
+
+Settings → Local Images Plus → **S3 storage**. When enabled, downloaded media is
+uploaded to an S3-compatible bucket (AWS S3, Cloudflare R2, MinIO, Garage, ...)
+instead of being saved into the vault, and the link in the note points to the
+object's public URL, e.g. `![img](https://img.example.com/3f5a...e1.png)`.
+Off by default; nothing changes while it is disabled.
+
+- **Connection**: endpoint URL, region, bucket, path-style or virtual-hosted
+  addressing, access key ID, secret access key, optional session token.
+  Requests are signed with AWS Signature V4 (WebCrypto, no SDK) and sent with
+  Obsidian's `requestUrl`. A warning is shown for plain `http://` endpoints.
+- **Public URL base**: what is written into notes in front of the object key
+  (CDN, website endpoint, public bucket URL). Empty = the endpoint URL.
+- **Object names**: `sha256` of the content (default): the same file is stored
+  once, an existing identical object is linked without uploading again. Or the
+  file name template; a `_<hash>` suffix is added if a different file already
+  has that name.
+- **Verification**: the payload hash is signed, so the server rejects a
+  corrupted upload; after the upload a HEAD request must confirm size and
+  checksum before the note is changed.
+- **If the upload fails**: save into the vault as usual (default) or leave the
+  original link unchanged. The link is never lost.
+- **Folders uploaded to S3**: ordered rules, first match wins. Empty = every
+  note uses the default bucket. `Folder` uses the default bucket,
+  `Folder => local` keeps saving into the vault,
+  `Folder => bucket [public URL base] [key prefix]` uses another bucket with the
+  same credentials, `*` matches every note. Notes that match no rule are saved
+  into the vault. The excluded-folders setting still applies.
+- Links that already point at a configured bucket are never downloaded again.
+- **Test connection** uploads, checks and deletes a small probe object.
+
+**Where the secret is kept**: the secret access key and session token are *not*
+stored in the plugin's `data.json` (which is inside the vault and gets synced).
+On Obsidian 1.11.4+ they go into Obsidian's keychain (Settings → Keychain);
+on older versions into this device's local storage (not synced, not in the
+vault, but not encrypted either). Enter the secret once on every device; a
+device without it falls back to the setting above. Give the key the least
+privileges possible (write to that one bucket).
+
+Inline SVG blocks are still saved into the vault.
 
 
 ## Donations

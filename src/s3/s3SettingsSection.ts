@@ -75,7 +75,7 @@ export function displayS3Settings(el: HTMLElement, plugin: LocalImagesPlugin): v
       })
     );
 
-  const httpWarn = el.createEl("p", { cls: "mod-warning" });
+  const httpWarn = el.createEl("p", { cls: "setting-item-description mod-warning" });
   const updateHttpWarn = () => {
     httpWarn.setText(
       isPlainHttp(s.s3Endpoint)
