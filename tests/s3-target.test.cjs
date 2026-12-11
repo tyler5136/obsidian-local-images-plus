@@ -34,7 +34,7 @@ describe("folder rules", () => {
     "# comment",
     "",
     "PAN/Archive => local",
-    "PAN => palo-alto-learning-center https://palc-img.tsmithit.net/",
+    "PAN => study-bucket https://study-img.example.org/",
     "/Work/Images/",
     "* => catchall https://cdn.example.com/ obs/",
   ].join("\n");
@@ -55,7 +55,7 @@ describe("folder rules", () => {
   test("first match wins, folder boundaries respected", () => {
     assert.deepStrictEqual(T.resolveS3Target("PAN/Archive/x.md", rules, defaults), { kind: "local" });
     const pan = T.resolveS3Target("PAN/Day 1/x.md", rules, defaults);
-    assert.strictEqual(pan.target.bucket, "palo-alto-learning-center");
+    assert.strictEqual(pan.target.bucket, "study-bucket");
     assert.strictEqual(pan.target.keyPrefix, "");
     //"PANORAMA" must not match the "PAN" rule
     assert.strictEqual(T.resolveS3Target("PANORAMA/x.md", rules, defaults).target.bucket, "catchall");
@@ -69,7 +69,7 @@ describe("folder rules", () => {
   test("allTargets lists default + rule buckets", () => {
     assert.deepStrictEqual(
       T.allTargets(rules, defaults).map((t) => t.bucket),
-      ["general", "palo-alto-learning-center", "catchall"]
+      ["general", "study-bucket", "catchall"]
     );
   });
 });

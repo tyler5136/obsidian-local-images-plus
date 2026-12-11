@@ -107,9 +107,9 @@ function settings(over = {}) {
     ...DEFAULT_SETTINGS,
     tryCount: 1,
     s3Enabled: true,
-    s3Endpoint: "http://10.172.0.53:3900",
+    s3Endpoint: "http://192.168.1.10:3900",
     s3Region: "garage",
-    s3Bucket: "lip-test",
+    s3Bucket: "test-bucket",
     s3AccessKeyId: "GKtest",
     s3PublicUrlBase: "https://img.example.com/",
     s3FolderRules: "PAN/Old => local\nPAN",
@@ -154,7 +154,7 @@ describe("S3 destination link rewrite", () => {
       `Intro\n![diagram](https://img.example.com/${PNG_SHA}.png)\nEnd\n`
     );
     assert.deepStrictEqual(created, []);
-    const obj = store.get(`/lip-test/${PNG_SHA}.png`);
+    const obj = store.get(`/test-bucket/${PNG_SHA}.png`);
     assert.ok(obj);
     assert.strictEqual(obj.ct, "image/png");
     //the secret is never sent anywhere
@@ -167,7 +167,7 @@ describe("S3 destination link rewrite", () => {
     const [out] = await run(NOTE, settings(), "PAN/Day 2.md");
     assert.ok(out.includes(`https://img.example.com/${PNG_SHA}.png`));
     assert.deepStrictEqual(
-      requests.filter((r) => r.url.startsWith("http://10.172")).map((r) => r.method),
+      requests.filter((r) => r.url.startsWith("http://192.168.1.10")).map((r) => r.method),
       ["HEAD"]
     );
   });
