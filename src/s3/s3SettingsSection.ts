@@ -12,7 +12,7 @@ import {
   S3_SECRET_KEY_ID,
   S3_SESSION_TOKEN_ID,
 } from "./s3Secrets";
-import { testS3Connection } from "./s3Destination";
+import { testS3Connection, resetMissingCredentialsNotice } from "./s3Destination";
 
 //a masked input that writes straight to device storage and never shows the stored value
 function secretSetting(
@@ -34,6 +34,7 @@ function secretSetting(
       const v = text.getValue().trim();
       if (!v) return;
       setSecret(app, id, v);
+      resetMissingCredentialsNotice();
       text.setValue("");
       text.setPlaceholder(translate("stored on this device (hidden)"));
     });

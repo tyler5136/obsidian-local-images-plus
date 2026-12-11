@@ -26,7 +26,14 @@ import {
   showBalloon,
 } from "./utils";
 
-import { s3TargetForNote, isS3Link, uploadToS3 } from "./s3/s3Destination";
+import {
+  s3TargetForNote,
+  isS3Link,
+  uploadToS3,
+  s3CredentialsMissing,
+  claimMissingCredentialsNotice,
+  S3_CREDENTIALS_MISSING_MSG,
+} from "./s3/s3Destination";
 import { translate } from "./i18n";
 
 import {
@@ -60,6 +67,22 @@ export function imageTagProcessor(
 
     //already uploaded to the configured S3 bucket: never download it again
     if (isS3Link(settings, link)) {
+      return replp;
+    }
+
+    //S3 target but no secret on this device: with "keep" nothing is downloaded or changed
+    const s3NoCreds =
+      s3TargetForNote(settings, noteFile.path) !== null &&
+      s3CredentialsMissing(app.app, settings);
+    if (s3NoCreds && settings.s3OnFailure === "keep") {
+      if (claimMissingCredentialsNotice()) {
+        showBalloon(
+          translate("S3 upload failed: {p}", [S3_CREDENTIALS_MISSING_MSG]) +
+            "\n" +
+            translate("The link was left unchanged."),
+          settings.showNotifications
+        );
+      }
       return replp;
     }
 
@@ -175,36 +198,48 @@ export function imageTagProcessor(
               if (!acceptedExt(fileExt, settings)) {
                 return { fileName: "", needWrite: false, s3Url: "" };
               }
-              try {
-                const res = await uploadToS3(
-                  app.app,
-                  settings,
-                  s3Target,
-                  fileData,
-                  fileExt,
-                  templateBaseName(link, fileData, settings, {
-                    notename: noteFile.basename,
-                    date: moment().format(settings.DateFormat),
-                  })
-                );
-                logError(
-                  "S3 " + (res.uploaded ? "uploaded: " : "already exists: ") + res.key,
-                  false
-                );
-                return { fileName: "", needWrite: false, s3Url: res.url };
-              } catch (e) {
-                const msg = String((e as Error)?.message ?? e);
-                logError("S3 upload failed: " + msg, false);
-                showBalloon(
-                  translate("S3 upload failed: {p}", [msg]) +
-                    "\n" +
-                    (settings.s3OnFailure === "keep"
-                      ? translate("The link was left unchanged.")
-                      : translate("The file was saved into the vault instead.")),
-                  settings.showNotifications
-                );
-                if (settings.s3OnFailure === "keep") {
-                  return { fileName: "", needWrite: false, s3Url: "" };
+              if (s3NoCreds) {
+                //failure mode "local": save into the vault, tell the user once per session
+                if (claimMissingCredentialsNotice()) {
+                  showBalloon(
+                    translate("S3 upload failed: {p}", [S3_CREDENTIALS_MISSING_MSG]) +
+                      "\n" +
+                      translate("The file was saved into the vault instead."),
+                    settings.showNotifications
+                  );
+                }
+              } else {
+                try {
+                  const res = await uploadToS3(
+                    app.app,
+                    settings,
+                    s3Target,
+                    fileData,
+                    fileExt,
+                    templateBaseName(link, fileData, settings, {
+                      notename: noteFile.basename,
+                      date: moment().format(settings.DateFormat),
+                    })
+                  );
+                  logError(
+                    "S3 " + (res.uploaded ? "uploaded: " : "already exists: ") + res.key,
+                    false
+                  );
+                  return { fileName: "", needWrite: false, s3Url: res.url };
+                } catch (e) {
+                  const msg = String((e as Error)?.message ?? e);
+                  logError("S3 upload failed: " + msg, false);
+                  showBalloon(
+                    translate("S3 upload failed: {p}", [msg]) +
+                      "\n" +
+                      (settings.s3OnFailure === "keep"
+                        ? translate("The link was left unchanged.")
+                        : translate("The file was saved into the vault instead.")),
+                    settings.showNotifications
+                  );
+                  if (settings.s3OnFailure === "keep") {
+                    return { fileName: "", needWrite: false, s3Url: "" };
+                  }
                 }
               }
             }

@@ -56,6 +56,7 @@ globalThis.require = require;
 const { imageTagProcessor } = require("./.build/cp/contentProcessor.js");
 const { replaceAsync } = require("./.build/cp/utils.js");
 const { MD_SEARCH_PATTERN, DEFAULT_SETTINGS } = require("./.build/cp/config.js");
+const S3D = require("./.build/cp/s3/s3Destination.js");
 
 // 1x1 png
 const PNG = Buffer.from(
@@ -135,6 +136,7 @@ beforeEach(() => {
   created = [];
   requests.length = 0;
   obsidianMock.notices.length = 0;
+  S3D.resetMissingCredentialsNotice();
   httpHandler = (p) => {
     if (p.url.startsWith("https://remote.example/")) {
       return { status: 200, headers: {}, arrayBuffer: PNG_AB };
@@ -210,11 +212,68 @@ describe("S3 destination link rewrite", () => {
     assert.strictEqual(created.length, 0);
   });
 
-  test("no secret on this device: falls back to local", async () => {
+  test("no secret on this device, fallback 'local': saved locally, one notice", async () => {
     secrets = {};
-    await run(NOTE, settings());
-    assert.strictEqual(created.length, 1);
-    assert.ok(obsidianMock.notices.some((n) => n.includes("not set on this device")));
+    const TWO = NOTE + "![b](https://remote.example/pics/other.png)\n";
+    await run(TWO, settings());
+    await run(NOTE, settings(), "PAN/Day 2.md");
+    assert.strictEqual(created.length, 3); //every embed saved into the vault (mock adapter never dedupes)
+    assert.strictEqual(store.size, 0);
+    assert.strictEqual(
+      requests.filter((r) => r.url.startsWith("http://192.168.1.10")).length,
+      0
+    );
+    assert.strictEqual(
+      obsidianMock.notices.filter((n) => n.includes("not set on this device")).length,
+      1
+    );
+  });
+
+  test("no secret on this device, fallback 'keep': no download, no write, link unchanged", async () => {
+    secrets = {};
+    const TWO = NOTE + "![b](https://remote.example/pics/other.png)\n";
+    const s = settings({ s3OnFailure: "keep" });
+    const [out, failed] = await run(TWO, s);
+    const [out2] = await run(NOTE, s, "PAN/Day 2.md");
+    assert.strictEqual(out, TWO);
+    assert.strictEqual(out2, NOTE);
+    assert.strictEqual(failed, false); //skipped, not a failed download
+    assert.strictEqual(created.length, 0);
+    assert.strictEqual(requests.length, 0); //nothing fetched, nothing sent to S3
+    assert.strictEqual(
+      obsidianMock.notices.filter((n) => n.includes("not set on this device")).length,
+      1
+    );
+    assert.ok(obsidianMock.notices.some((n) => n.includes("left unchanged")));
+  });
+
+  test("no access key id counts as missing credentials too", async () => {
+    const [out] = await run(NOTE, settings({ s3OnFailure: "keep", s3AccessKeyId: " " }));
+    assert.strictEqual(out, NOTE);
+    assert.strictEqual(requests.length, 0);
+  });
+
+  test("whole-note skip decision (used before html/svg conversion and downloads)", () => {
+    const app = makePlugin().app;
+    const keep = settings({ s3OnFailure: "keep", s3FolderRules: "" });
+    assert.strictEqual(S3D.s3SkipNoteForMissingCredentials(app, keep, "Any/note.md"), false);
+    secrets = {};
+    assert.strictEqual(S3D.s3SkipNoteForMissingCredentials(app, keep, "Any/note.md"), true);
+    //'local' failure mode keeps the classic behaviour
+    assert.strictEqual(
+      S3D.s3SkipNoteForMissingCredentials(app, settings({ s3FolderRules: "" }), "Any/note.md"),
+      false
+    );
+    //notes routed to local by the rules are processed normally
+    assert.strictEqual(
+      S3D.s3SkipNoteForMissingCredentials(app, settings({ s3OnFailure: "keep" }), "PAN/Old/x.md"),
+      false
+    );
+    //S3 off: never skipped
+    assert.strictEqual(
+      S3D.s3SkipNoteForMissingCredentials(app, settings({ s3Enabled: false, s3OnFailure: "keep" }), "PAN/x.md"),
+      false
+    );
   });
 
   test("frontmatter-style link and caption mode keep working", async () => {

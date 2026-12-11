@@ -73,11 +73,48 @@ export function isS3Link(settings: ISettings, link: string): boolean {
   );
 }
 
+export const S3_CREDENTIALS_MISSING_MSG =
+  "S3 access key id or secret access key is not set on this device";
+
+//true when the access key id or the device-local secret is missing
+export function s3CredentialsMissing(app: App, settings: ISettings): boolean {
+  return !settings.s3AccessKeyId.trim() || !getSecret(app, S3_SECRET_KEY_ID);
+}
+
+/*
+ * The plugin folder (data.json included) is often synced to several devices, but the
+ * secret is kept per device. On a device without it, a note that would go to S3 must
+ * follow the failure mode: "keep" = do nothing at all (no download, no vault writes,
+ * no link changes), "local" = the classic behaviour (save into the vault).
+ */
+export function s3SkipNoteForMissingCredentials(
+  app: App,
+  settings: ISettings,
+  notePath: string
+): boolean {
+  return (
+    settings.s3OnFailure === "keep" &&
+    s3TargetForNote(settings, notePath) !== null &&
+    s3CredentialsMissing(app, settings)
+  );
+}
+
+//one notice per session about the missing secret, not one per image or note
+let missingCredentialsNoticeShown = false;
+export function claimMissingCredentialsNotice(): boolean {
+  if (missingCredentialsNoticeShown) return false;
+  missingCredentialsNoticeShown = true;
+  return true;
+}
+export function resetMissingCredentialsNotice(): void {
+  missingCredentialsNoticeShown = false;
+}
+
 export function makeS3Client(app: App, settings: ISettings, http: HttpFn = obsidianHttp): S3Client {
-  const secretAccessKey = getSecret(app, S3_SECRET_KEY_ID);
-  if (!settings.s3AccessKeyId.trim() || !secretAccessKey) {
-    throw new Error("S3 access key id or secret access key is not set on this device");
+  if (s3CredentialsMissing(app, settings)) {
+    throw new Error(S3_CREDENTIALS_MISSING_MSG);
   }
+  const secretAccessKey = getSecret(app, S3_SECRET_KEY_ID);
   const sessionToken = getSecret(app, S3_SESSION_TOKEN_ID);
   return new S3Client(
     {

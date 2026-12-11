@@ -62,6 +62,11 @@ import {
 } from "./config";
 
 import { UniqueQueue } from "./uniqueQueue";
+import {
+  s3SkipNoteForMissingCredentials,
+  claimMissingCredentialsNotice,
+  S3_CREDENTIALS_MISSING_MSG,
+} from "./s3/s3Destination";
 import { nodePath, nodeFs } from "./nodeShim";
 import { moment } from "obsidian";
 const path = nodePath;
@@ -506,9 +511,32 @@ export default class LocalImagesPlugin extends Plugin {
     return source;
   }
 
+  /*
+   * The plugin folder is usually synced to several devices but the S3 secret is per
+   * device. With failure mode "keep", a note that would go to S3 is not touched at all
+   * on a device without the secret (no download, no html/svg conversion, no rewrite).
+   */
+  private skipForMissingS3Credentials(file: TFile): boolean {
+    if (!s3SkipNoteForMissingCredentials(this.app, this.settings, file.path)) {
+      return false;
+    }
+    logError("S3 secret missing on this device, skipped: " + file.path, false);
+    if (claimMissingCredentialsNotice()) {
+      this.Notify(
+        translate("S3 upload failed: {p}", [S3_CREDENTIALS_MISSING_MSG]) +
+          "\n" +
+          translate("The link was left unchanged.")
+      );
+    }
+    return true;
+  }
+
   //issue #125: download only the image the user right-clicked, keep the rest of the note untouched
   private async downloadSingleImage(file: TFile, targetUrl: string) {
     if (file == null) {
+      return;
+    }
+    if (this.skipForMissingS3Credentials(file)) {
       return;
     }
 
@@ -581,6 +609,9 @@ export default class LocalImagesPlugin extends Plugin {
       return null;
     }
     if (this.processingFiles.has(file.path)) {
+      return null;
+    }
+    if (this.skipForMissingS3Credentials(file)) {
       return null;
     }
     this.processingFiles.add(file.path);
