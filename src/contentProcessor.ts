@@ -23,7 +23,11 @@ import {
   buildImageTag,
   FileNameCtx,
   ParsedLink,
+  showBalloon,
 } from "./utils";
+
+import { s3TargetForNote, isS3Link, uploadToS3 } from "./s3/s3Destination";
+import { translate } from "./i18n";
 
 import {
   ISettings,
@@ -51,6 +55,11 @@ export function imageTagProcessor(
     logError("processImageTag: " + replp);
     logError(replPattern);
     if (!isUrl(link)) {
+      return replp;
+    }
+
+    //already uploaded to the configured S3 bucket: never download it again
+    if (isS3Link(settings, link)) {
       return replp;
     }
 
@@ -136,7 +145,7 @@ export function imageTagProcessor(
           unique
         );
 
-        const { fileName } = await lock.acquire(
+        const { fileName, s3Url } = await lock.acquire(
           link,
           async function () {
             const parsedUrl = new URL(link);
@@ -158,6 +167,48 @@ export function imageTagProcessor(
                 // fileData remains the original ArrayBuffer, conversion was skipped
               }
             }
+            //optional S3 destination: upload instead of writing into the vault
+            const s3Target = s3TargetForNote(settings, noteFile.path);
+            if (s3Target) {
+              //the png -> jpeg conversion above may have changed the type
+              fileExt = await getFileExt(fileData, parsedUrl.pathname);
+              if (!acceptedExt(fileExt, settings)) {
+                return { fileName: "", needWrite: false, s3Url: "" };
+              }
+              try {
+                const res = await uploadToS3(
+                  app.app,
+                  settings,
+                  s3Target,
+                  fileData,
+                  fileExt,
+                  templateBaseName(link, fileData, settings, {
+                    notename: noteFile.basename,
+                    date: moment().format(settings.DateFormat),
+                  })
+                );
+                logError(
+                  "S3 " + (res.uploaded ? "uploaded: " : "already exists: ") + res.key,
+                  false
+                );
+                return { fileName: "", needWrite: false, s3Url: res.url };
+              } catch (e) {
+                const msg = String((e as Error)?.message ?? e);
+                logError("S3 upload failed: " + msg, false);
+                showBalloon(
+                  translate("S3 upload failed: {p}", [msg]) +
+                    "\n" +
+                    (settings.s3OnFailure === "keep"
+                      ? translate("The link was left unchanged.")
+                      : translate("The file was saved into the vault instead.")),
+                  settings.showNotifications
+                );
+                if (settings.s3OnFailure === "keep") {
+                  return { fileName: "", needWrite: false, s3Url: "" };
+                }
+              }
+            }
+
             const { fileName, needWrite } = await chooseFileName(
               app.app.vault.adapter,
               mediaDir,
@@ -180,9 +231,31 @@ export function imageTagProcessor(
               }
             }
 
-            return { fileName, needWrite };
+            return { fileName, needWrite, s3Url: "" };
           }
         );
+
+        if (s3Url) {
+          //a remote url only renders as a markdown embed, never as a wikilink
+          const { imageTag, bareImageTag } = buildImageTag({
+            pathWiki: s3Url,
+            pathMd: s3Url,
+            pathMdAngle: s3Url,
+            anchor,
+            caption,
+            attSize: AttSize,
+            keypart,
+            q1,
+            q2,
+            useMd: true,
+            useCaptions: settings.useCaptions,
+            plainFmPaths: settings.plainFmPaths,
+            useMarkdownLinkFormat: false,
+            sourceUrl: outerLink ?? link,
+            saveSourceUrl: settings.saveSourceUrl,
+          });
+          return [replp, imageTag, bareImageTag];
+        }
 
         if (fileName) {
           let { pathWiki, pathMd, pathMdAngle } = await getRDir(
@@ -333,6 +406,49 @@ export async function getMDir(
   return trimAny(root, ["/", "\\"]);
 }
 
+function acceptedExt(fileExt: string, settings: ISettings): boolean {
+  if (fileExt == "unknown" && !settings.downUnknown) {
+    return false;
+  }
+  return !settings.ignoredExt.split("|").includes(fileExt);
+}
+
+function fileNameCtx(
+  link: string,
+  contentData: ArrayBuffer,
+  ctx: FileNameCtx
+): FileNameCtx {
+  const parsedUrl = new URL(link);
+  let rawName = parsedUrl.pathname;
+  try {
+    rawName = decodeURI(parsedUrl.pathname);
+  } catch (e) {
+    // use undecoded pathname if URI is malformed
+  }
+  const originalname = rawName.endsWith("/") ? "" : path.parse(rawName).name;
+
+  return {
+    ...ctx,
+    md5: md5Sig(extractSamples(contentData)),
+    originalname: originalname,
+    unique: Math.random().toString(16).slice(2),
+  };
+}
+
+//file name (without extension) rendered from the FileNameTemplate setting
+function templateBaseName(
+  link: string,
+  contentData: ArrayBuffer,
+  settings: ISettings,
+  ctx: FileNameCtx
+): string {
+  return renderNameTemplate(
+    settings.FileNameTemplate,
+    fileNameCtx(link, contentData, ctx),
+    "file"
+  );
+}
+
 async function chooseFileName(
   adapter: DataAdapter,
   dir: string,
@@ -342,36 +458,17 @@ async function chooseFileName(
   ctx: FileNameCtx = {}
 ): Promise<{ fileName: string; needWrite: boolean }> {
   const parsedUrl = new URL(link);
-  const ignoredExt = settings.ignoredExt.split("|");
   let fileExt = await getFileExt(contentData, parsedUrl.pathname);
   logError(
     "file: " + link + " content size: " + contentData.byteLength + " bytes, ext: " + fileExt,
     false
   );
 
-  if (fileExt == "unknown" && !settings.downUnknown) {
+  if (!acceptedExt(fileExt, settings)) {
     return { fileName: "", needWrite: false };
   }
 
-  if (ignoredExt.includes(fileExt)) {
-    return { fileName: "", needWrite: false };
-  }
-
-  let rawName = parsedUrl.pathname;
-  try {
-    rawName = decodeURI(parsedUrl.pathname);
-  } catch (e) {
-    // use undecoded pathname if URI is malformed
-  }
-  const originalname = rawName.endsWith("/") ? "" : path.parse(rawName).name;
-
-  const nameCtx: FileNameCtx = {
-    ...ctx,
-    md5: md5Sig(extractSamples(contentData)),
-    originalname: originalname,
-    unique: Math.random().toString(16).slice(2),
-  };
-
+  const nameCtx = fileNameCtx(link, contentData, ctx);
   const baseName = renderNameTemplate(
     settings.FileNameTemplate,
     nameCtx,

@@ -145,6 +145,18 @@ export interface ISettings {
   plainFmPaths: boolean;
   saveSourceUrl: "none" | "link" | "text" | "caption";
   convertHtmlToMd: boolean;
+  //optional S3 destination (secret key + session token are kept on the device, not here)
+  s3Enabled: boolean;
+  s3Endpoint: string;
+  s3Region: string;
+  s3Bucket: string;
+  s3AccessKeyId: string;
+  s3PathStyle: boolean;
+  s3KeyPrefix: string;
+  s3PublicUrlBase: string;
+  s3KeyNaming: "sha256" | "template";
+  s3OnFailure: "local" | "keep";
+  s3FolderRules: string;
 }
 
 export const DEFAULT_SETTINGS: ISettings = {
@@ -182,5 +194,16 @@ export const DEFAULT_SETTINGS: ISettings = {
   UrlExcludeRegexps: "",
   plainFmPaths: false,
   saveSourceUrl: "none",
-  convertHtmlToMd: false
+  convertHtmlToMd: false,
+  s3Enabled: false,
+  s3Endpoint: "",
+  s3Region: "us-east-1",
+  s3Bucket: "",
+  s3AccessKeyId: "",
+  s3PathStyle: true,
+  s3KeyPrefix: "",
+  s3PublicUrlBase: "",
+  s3KeyNaming: "sha256",
+  s3OnFailure: "local",
+  s3FolderRules: ""
 };

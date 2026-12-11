@@ -7,6 +7,7 @@ import { APP_TITLE, setDebug, VERBOSE } from "./config";
 import LocalImagesPlugin from "./main";
 import safeRegex from "safe-regex";
 import { translate } from "./i18n";
+import { displayS3Settings } from "./s3/s3SettingsSection";
 
 export default class SettingTab extends PluginSettingTab {
   plugin: LocalImagesPlugin;
@@ -47,6 +48,7 @@ export default class SettingTab extends PluginSettingTab {
       translate("Note settings"),
       translate("Orphaned attachments"),
       translate("Media folder settings"),
+      translate("S3 storage"),
       translate("Troubleshooting"),
       translate("Support"),
     ];
@@ -773,8 +775,11 @@ export default class SettingTab extends PluginSettingTab {
           })
       );
 
-    // --- Section 6: Troubleshooting ---
-    const elTroubleshoot = panels[5];
+    // --- Section 6: optional S3 destination ---
+    displayS3Settings(panels[5], this.plugin);
+
+    // --- Section 7: Troubleshooting ---
+    const elTroubleshoot = panels[6];
     new Setting(elTroubleshoot)
       .setName(translate("Debug"))
       .setDesc(translate("Enable debug output to console."))
@@ -785,8 +790,8 @@ export default class SettingTab extends PluginSettingTab {
         })
       );
 
-    // --- Section 7: Support ---
-    const elSupport = panels[6];
+    // --- Section 8: Support ---
+    const elSupport = panels[7];
     const supportCard = elSupport.createDiv("settings-support-card");
     supportCard.createEl("div", {
       cls: "settings-support-icon",

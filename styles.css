@@ -191,3 +191,13 @@
 .full-width-input {
   width: 100%;
 }
+
+/* S3 storage: "Test connection" result */
+.s3-test-result {
+  white-space: pre-wrap;
+  font-size: var(--font-ui-smaller);
+  user-select: text;
+}
+.s3-test-result:empty {
+  display: none;
+}
